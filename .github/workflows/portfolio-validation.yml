@@ -12,14 +12,14 @@ jobs:
   source-validation:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "20.18.3"
           cache: npm
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3.6"
+          ruby-version: "3.3"
           bundler-cache: true
       - name: Install locked Node dependencies
         run: npm ci
