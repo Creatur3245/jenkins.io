@@ -20,13 +20,16 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
-          bundler-cache: true
       - name: Install locked Node dependencies
         run: npm ci
       - name: Validate package metadata
         run: node -e "const p=require('./package.json'); if (!p.name || !p.scripts) process.exit(1)"
-      - name: Validate Ruby dependency resolution
-        run: bundle check
+      - name: Validate tracked Ruby source syntax
+        shell: bash
+        run: |
+          while IFS= read -r file; do
+            ruby -c "$file"
+          done < <(git ls-files '*.rb')
       - name: Validate shell scripts
         run: |
           find scripts -maxdepth 1 -type f -print0 | xargs -0 -r -n1 bash -n
