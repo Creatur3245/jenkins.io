@@ -1,23 +1,39 @@
+import tempfile
+import unittest
 from pathlib import Path
 
 from scripts.check_internal_links import check_site
 
 
-def test_detects_missing_local_file_and_fragment(tmp_path: Path):
-    (tmp_path / "index.html").write_text(
-        '<a href="/missing.html">missing</a>'
-        '<a href="/target.html#absent">fragment</a>',
-        encoding="utf-8",
-    )
-    (tmp_path / "target.html").write_text('<h1 id="present">ok</h1>', encoding="utf-8")
-    failures = check_site(tmp_path)
-    assert any("missing.html" in failure for failure in failures)
-    assert any("#absent" in failure for failure in failures)
+class InternalLinkCheckerTests(unittest.TestCase):
+    def test_detects_missing_local_file_and_fragment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "index.html").write_text(
+                '<a href="/missing.html">missing</a>'
+                '<a href="/target.html#absent">fragment</a>',
+                encoding="utf-8",
+            )
+            (root / "target.html").write_text(
+                '<h1 id="present">ok</h1>', encoding="utf-8"
+            )
+            failures = check_site(root)
+            self.assertTrue(any("missing.html" in item for item in failures))
+            self.assertTrue(any("#absent" in item for item in failures))
+
+    def test_resolves_directory_and_ignores_external_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            docs = root / "docs"
+            docs.mkdir()
+            (docs / "index.html").write_text(
+                '<a href="https://example.org/out">external</a>', encoding="utf-8"
+            )
+            (root / "index.html").write_text(
+                '<a href="/docs/">docs</a>', encoding="utf-8"
+            )
+            self.assertEqual(check_site(root), [])
 
 
-def test_resolves_directory_and_ignores_external_links(tmp_path: Path):
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    (docs / "index.html").write_text('<a href="https://example.org/out">external</a>', encoding="utf-8")
-    (tmp_path / "index.html").write_text('<a href="/docs/">docs</a>', encoding="utf-8")
-    assert check_site(tmp_path) == []
+if __name__ == "__main__":
+    unittest.main()
