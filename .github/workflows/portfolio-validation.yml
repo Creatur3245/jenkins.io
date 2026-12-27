@@ -29,6 +29,7 @@ jobs:
       - name: Audit locked Ruby dependencies
         run: |
           gem install bundler-audit --no-document
+          export PATH="$(ruby -e 'puts Gem.user_dir')/bin:$PATH"
           bundle-audit check --update
       - name: Validate package metadata
         run: node -e "const p=require('./package.json'); if (!p.name || !p.dependencies) process.exit(1)"
