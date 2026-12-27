@@ -1,0 +1,121 @@
+name: Site source validation
+
+on:
+  pull_request:
+  push:
+    branches: [master, ci/portfolio-quality-gates]
+
+permissions:
+  contents: read
+
+jobs:
+  source-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "20.18.3"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify Ruby runtime
+        run: ruby --version
+      - name: Install locked production Node dependencies
+        run: npm ci
+      - name: Audit Node dependencies
+        run: npm audit --audit-level=high
+      - name: Resolve patched Ruby lockfile without building native extensions
+        run: |
+          gem install bundler --no-document
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          bundle lock --update rack rexml rubyzip uri concurrent-ruby faraday json addressable
+      - name: Audit locked Ruby dependencies
+        run: |
+          gem install bundler-audit --no-document
+          export PATH="$(ruby -e 'puts Gem.user_dir')/bin:$PATH"
+          bundle-audit check --update
+      - name: Verify committed lockfile is current
+        run: |
+          if ! git diff --quiet -- Gemfile.lock; then
+            echo "Gemfile.lock changed during resolution; commit the reviewed update before certification." >&2
+            git diff -- Gemfile.lock
+            exit 1
+          fi
+      - name: Publish resolved lockfile and diff
+        if: always()
+        run: |
+          echo "## Resolved Gemfile.lock" >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+          cat Gemfile.lock >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          git diff -- Gemfile.lock >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload resolved Ruby lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resolved-ruby-lockfile
+          path: Gemfile.lock
+          if-no-files-found: error
+          retention-days: 7
+      - name: Validate package metadata
+        run: node -e "const p=require('./package.json'); if (!p.name || !p.dependencies) process.exit(1)"
+      - name: Validate tracked Ruby source syntax
+        shell: bash
+        run: |
+          while IFS= read -r file; do
+            ruby -c "$file"
+          done < <(git ls-files '*.rb')
+      - name: Validate shell entry points
+        run: bash -n scripts/awestruct scripts/check-broken-links scripts/node scripts/ruby
+      - name: Test static internal-link checker
+        run: python -m unittest discover -s tests -p 'test_internal_link_checker.py' -v
+      - name: Test ZIP extraction path safety
+        run: ruby tests/test_external_resource_safety.rb
+
+  container-build-scan:
+    name: Docker build and vulnerability scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Prepare diagnostics
+        run: mkdir -p artifacts
+      - name: Build site container
+        shell: bash
+        run: |
+          set -o pipefail
+          docker build --pull --progress=plain --tag jenkins-site:ci . 2>&1 | tee artifacts/docker-build.log
+      - name: Scan built container for critical/high vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: jenkins-site:ci
+          format: table
+          output: artifacts/trivy-results.txt
+          exit-code: "1"
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+      - name: Publish container diagnostics
+        if: always()
+        run: |
+          for file in artifacts/*; do
+            [ -f "$file" ] || continue
+            echo "## $file" >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 200 "$file" >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload container diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jenkins-container-build-scan
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

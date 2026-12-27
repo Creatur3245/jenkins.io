@@ -1,4 +1,4 @@
-FROM node:20.18.3 as node
+FROM node:26.15.1-bookworm-slim AS node
 ENV USE_LOCAL_NODE=true
 
 WORKDIR /usr/src/jenkinsio/build/_site/
@@ -8,11 +8,20 @@ ENV FONTS_DIR=/usr/src/jenkinsio/build/_site/css/fonts
 COPY Makefile package* ./
 COPY scripts ./scripts
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends make \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN npm install
 RUN make assets
 
-FROM ruby:3.3.6 as builder
+FROM ruby:3.3.14-slim-bookworm AS builder
 ENV USE_LOCAL_RUBY=true
+
+# Compile native Ruby gems during the build; runtime image remains minimal.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential libffi-dev libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
 
 # throw errors if Gemfile has been modified since Gemfile.lock
 RUN bundle config --global frozen 1
@@ -33,7 +42,7 @@ RUN bundle exec ./scripts/fetch-external-resources
 RUN make real_generate
 
 
-FROM nginx:1.25
+FROM nginx:1.30.9
 
 COPY --from=builder /usr/src/jenkinsio/build/_site /usr/share/nginx/html
 
