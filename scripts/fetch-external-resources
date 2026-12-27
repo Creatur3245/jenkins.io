@@ -11,6 +11,7 @@ require 'json'
 require 'uri'
 require 'yaml'
 require 'zip'
+require_relative 'zip_safety'
 require 'csv'
 
 
@@ -84,11 +85,16 @@ class Fetcher
   # This abstraction exists so more behaviors (caching, etc) can be injected
   # into the fetching of specific resources themeslves
   def fetch_resource(origin)
-    conn = Faraday.new(:ssl => {:verify => false}) do |f|
+    uri = URI.parse(origin)
+    raise ArgumentError, "resource URL must use HTTPS" unless uri.scheme == 'https' && uri.host
+
+    conn = Faraday.new do |f|
+      f.options.open_timeout = 10
+      f.options.timeout = 30
       f.use Faraday::FollowRedirects::Middleware, limit: 5
       f.adapter Faraday.default_adapter
     end
-    return conn.get(origin)
+    conn.get(origin)
   end
 
   # Cleans the CSV data by removing double quotes (""), single quotes ('), and extra spaces.
