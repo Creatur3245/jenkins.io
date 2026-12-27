@@ -29,7 +29,11 @@ jobs:
       - name: Install Bundler and resolve patched Ruby dependencies
         run: |
           gem install bundler --no-document
-          export PATH="$(ruby -e 'puts Gem.user_dir')/bin:$PATH"
+          export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
+          export PATH="$GEM_HOME/bin:$PATH"
+          export BUNDLE_PATH="$GITHUB_WORKSPACE/.bundle"
+          export BUNDLE_USER_HOME="$HOME/.bundle"
+          bundle config set --local path "$BUNDLE_PATH"
           bundle update rack rexml rubyzip uri
       - name: Audit locked Ruby dependencies
         run: |
@@ -37,13 +41,22 @@ jobs:
           export PATH="$(ruby -e 'puts Gem.user_dir')/bin:$PATH"
           bundle-audit check --update
           bundle check
-      - name: Publish resolved lockfile in run summary
+      - name: Publish resolved lockfile and diff
         if: always()
         run: |
           echo "## Resolved Gemfile.lock" >> "$GITHUB_STEP_SUMMARY"
           echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
           cat Gemfile.lock >> "$GITHUB_STEP_SUMMARY"
           echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          git diff -- Gemfile.lock >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload resolved Ruby lockfile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resolved-ruby-lockfile
+          path: Gemfile.lock
+          if-no-files-found: error
+          retention-days: 7
       - name: Validate package metadata
         run: node -e "const p=require('./package.json'); if (!p.name || !p.dependencies) process.exit(1)"
       - name: Validate tracked Ruby source syntax
