@@ -3,6 +3,9 @@ source 'https://rubygems.org'
 gem 'colorize'
 gem 'base64' # needed since ruby 3.4 https://github.com/igrigorik/em-websocket/pull/161
 gem 'awestruct', '~> 0.6.7'
+gem 'rack', '~> 2.2.25'
+gem 'rexml', '>= 3.4.2'
+gem 'uri', '>= 0.13.3'
 gem 'naturally', '~> 2.2.1'
 gem 'asciidoctor', '~> 2.0.18'
 gem 'asciidoctor-jenkins-extensions', '~> 0.9.0'
@@ -21,7 +24,7 @@ gem 'kramdown', '~> 2.5.0'
 group :fetcher do
   gem 'faraday', '~> 2.12.0'
   gem 'faraday-follow_redirects', '~> 0.3.0'
-  gem 'rubyzip', '~> 2.3.2'
+  gem 'rubyzip', '>= 3.9.0'
   # dependencies for faraday 2.12.1
   gem 'faraday-net_http', '~> 3.4'
   gem 'json', '~> 2.9'
