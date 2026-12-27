@@ -28,22 +28,17 @@ jobs:
         run: npm ci
       - name: Audit Node dependencies
         run: npm audit --audit-level=high
-      - name: Install Bundler and resolve patched Ruby dependencies
+      - name: Resolve patched Ruby lockfile without building native extensions
         run: |
           gem install bundler --no-document
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
-          export BUNDLE_PATH="$GITHUB_WORKSPACE/.bundle"
-          export BUNDLE_USER_HOME="$HOME/.bundle"
-          bundle config set --local path "$BUNDLE_PATH"
-          bundle update rack rexml rubyzip uri
-          bundle check
+          bundle lock --update rack rexml rubyzip uri
       - name: Audit locked Ruby dependencies
         run: |
           gem install bundler-audit --no-document
           export PATH="$(ruby -e 'puts Gem.user_dir')/bin:$PATH"
           bundle-audit check --update
-          bundle check
       - name: Commit resolved lockfile to PR branch
         if: success() && github.event_name == 'pull_request'
         env:
