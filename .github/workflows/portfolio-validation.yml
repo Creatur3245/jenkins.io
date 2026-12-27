@@ -26,8 +26,11 @@ jobs:
         run: npm ci
       - name: Audit Node dependencies
         run: npm audit --audit-level=high
-      - name: Resolve patched Ruby dependencies
-        run: bundle update rack rexml rubyzip uri
+      - name: Install Bundler and resolve patched Ruby dependencies
+        run: |
+          gem install bundler --no-document
+          export PATH="$(ruby -e 'puts Gem.user_dir')/bin:$PATH"
+          bundle update rack rexml rubyzip uri
       - name: Audit locked Ruby dependencies
         run: |
           gem install bundler-audit --no-document
