@@ -17,14 +17,21 @@ jobs:
         with:
           node-version: "20.18.3"
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Verify Ruby runtime
         run: ruby --version
-      - name: Install locked Node dependencies
+      - name: Install locked production Node dependencies
         run: npm ci
       - name: Audit Node dependencies
         run: npm audit --audit-level=high
+      - name: Audit locked Ruby dependencies
+        run: |
+          gem install bundler-audit --no-document
+          bundle-audit check --update
       - name: Validate package metadata
-        run: node -e "const p=require('./package.json'); if (!p.name || !p.scripts) process.exit(1)"
+        run: node -e "const p=require('./package.json'); if (!p.name || !p.dependencies) process.exit(1)"
       - name: Validate tracked Ruby source syntax
         shell: bash
         run: |
@@ -33,3 +40,5 @@ jobs:
           done < <(git ls-files '*.rb')
       - name: Validate shell entry points
         run: bash -n scripts/awestruct scripts/check-broken-links scripts/node scripts/ruby
+      - name: Test static internal-link checker
+        run: python -m pytest -q tests/test_internal_link_checker.py
