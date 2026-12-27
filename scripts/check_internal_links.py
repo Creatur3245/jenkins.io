@@ -51,7 +51,7 @@ def resolve_local_target(root: Path, source: Path, raw: str) -> tuple[Path | Non
     absolute = urljoin("https://www.jenkins.io/" + source.relative_to(root).as_posix(), raw)
     parsed = urlsplit(absolute)
     if parsed.scheme not in SKIP_SCHEMES or (parsed.hostname and parsed.hostname.lower() not in INTERNAL_HOSTS):
-        return None, ""
+        return None, "", False
     if parsed.hostname == "localhost" and parsed.port not in (None, 8888):
         return None, ""
     decoded = unquote(parsed.path)
@@ -60,14 +60,14 @@ def resolve_local_target(root: Path, source: Path, raw: str) -> tuple[Path | Non
     candidate = (root / decoded.lstrip("/")).resolve()
     root_resolved = root.resolve()
     if root_resolved not in candidate.parents and candidate != root_resolved:
-        return None, ""
+        return None, "", False
     candidates = [candidate]
     if decoded.endswith("/"):
         candidates.insert(0, candidate / "index.html")
     elif not candidate.suffix:
         candidates.extend([candidate / "index.html", candidate.with_suffix(".html")])
-    target = next((p for p in candidates if p.is_file()), None)
-    return target, parsed.fragment
+    target = next((p for p in candidates if p.is_file()), candidate)
+    return target, parsed.fragment, True
 
 
 def check_site(root: Path) -> list[str]:
@@ -82,8 +82,8 @@ def check_site(root: Path) -> list[str]:
             raw = raw.strip()
             if not raw or raw.startswith(("mailto:", "tel:", "javascript:", "data:")):
                 continue
-            target, fragment = resolve_local_target(root, source, raw)
-            if target is None:
+            target, fragment, is_internal = resolve_local_target(root, source, raw)
+            if not is_internal:
                 continue
             if not target.is_file():
                 failures.append(f"{source.relative_to(root)}: missing target {raw!r}")
