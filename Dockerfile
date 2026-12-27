@@ -18,6 +18,11 @@ RUN make assets
 FROM ruby:3.3.14-slim-bookworm AS builder
 ENV USE_LOCAL_RUBY=true
 
+# Compile native Ruby gems during the build; runtime image remains minimal.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential libffi-dev libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 # throw errors if Gemfile has been modified since Gemfile.lock
 RUN bundle config --global frozen 1
 
