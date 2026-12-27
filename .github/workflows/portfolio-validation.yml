@@ -6,13 +6,15 @@ on:
     branches: [master, ci/portfolio-quality-gates]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   source-validation:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v5
         with:
           node-version: "20.18.3"
@@ -35,12 +37,26 @@ jobs:
           export BUNDLE_USER_HOME="$HOME/.bundle"
           bundle config set --local path "$BUNDLE_PATH"
           bundle update rack rexml rubyzip uri
+          bundle check
       - name: Audit locked Ruby dependencies
         run: |
           gem install bundler-audit --no-document
           export PATH="$(ruby -e 'puts Gem.user_dir')/bin:$PATH"
           bundle-audit check --update
           bundle check
+      - name: Commit resolved lockfile to PR branch
+        if: success() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BRANCH: ${{ github.head_ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- Gemfile.lock; then
+            git add Gemfile.lock
+            git commit -m "security: update patched Ruby dependency lockfile"
+            git push origin "HEAD:$PR_BRANCH"
+          fi
       - name: Publish resolved lockfile and diff
         if: always()
         run: |
