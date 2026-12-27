@@ -33,7 +33,7 @@ jobs:
           gem install bundler --no-document
           export GEM_HOME="$(ruby -e 'puts Gem.user_dir')"
           export PATH="$GEM_HOME/bin:$PATH"
-          bundle lock --update rack rexml rubyzip uri
+          bundle lock --update rack rexml rubyzip uri concurrent-ruby faraday json
       - name: Audit locked Ruby dependencies
         run: |
           gem install bundler-audit --no-document
