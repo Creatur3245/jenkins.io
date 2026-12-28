@@ -127,7 +127,7 @@ GEM
     ruby-ll (2.2.0)
       ansi
       ast
-    rubyzip (3.4.0)
+    rubyzip (3.9.0)
     sassc (2.4.0)
       ffi (~> 1.9)
     shellany (0.0.1)
@@ -167,7 +167,7 @@ DEPENDENCIES
   ostruct
   rouge
   rss
-  rubyzip (~> 3.4.0)
+  rubyzip (~> 3.9.0)
   sassc
   syslog
   webrick (~> 1.8.1)
