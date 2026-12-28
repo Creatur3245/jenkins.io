@@ -70,7 +70,7 @@ node('docker&&linux') {
                 set -o pipefail
                 set -o xtrace
 
-                make all
+                make all check-broken-links
 
                 illegal_filename="$( find . -name '*[<>]*' )"
                 if [[ -n "$illegal_filename" ]] ; then
