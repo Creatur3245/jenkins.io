@@ -20,15 +20,42 @@ jobs:
       - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
         with:
           ruby-version: "3.4.8"
-          bundler-cache: true
-      - name: Install bundler-audit
-        run: gem install bundler-audit --no-document
-      - name: Audit Gemfile.lock
-        id: audit
+          bundler: "2.6.2"
+          bundler-cache: false
+      - name: Prepare diagnostics
+        shell: bash
+        run: mkdir -p artifacts
+      - name: Install locked Ruby dependencies
+        id: bundle
         continue-on-error: true
         shell: bash
         run: |
-          mkdir -p artifacts
+          set +e
+          bundle install --jobs 4 --retry 3 > artifacts/bundle-install.log 2>&1
+          result=$?
+          set -e
+          cat artifacts/bundle-install.log
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Install bundler-audit
+        id: install_audit
+        if: steps.bundle.outputs.exit_code == '0'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          gem install bundler-audit --no-document > artifacts/bundler-audit-install.log 2>&1
+          result=$?
+          set -e
+          cat artifacts/bundler-audit-install.log
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Audit Gemfile.lock
+        id: audit
+        if: steps.install_audit.outputs.exit_code == '0'
+        continue-on-error: true
+        shell: bash
+        run: |
           set +e
           bundle-audit check --update > artifacts/bundler-audit.log 2>&1
           result=$?
@@ -47,8 +74,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [[ "${{ steps.audit.outputs.exit_code }}" != "0" ]]; then
-            echo "Ruby dependency audit failed; see the uploaded log."
+          if [[ "${{ steps.bundle.outputs.exit_code }}" != "0" || "${{ steps.install_audit.outputs.exit_code }}" != "0" || "${{ steps.audit.outputs.exit_code }}" != "0" ]]; then
+            echo "Ruby dependency install/audit failed; see uploaded evidence."
             exit 1
           fi
 
@@ -60,9 +87,17 @@ jobs:
         with:
           node-version: "24.24.0"
           cache: npm
+      - name: Replace vulnerable legacy link-checker
+        shell: bash
+        run: |
+          npm pkg delete devDependencies.broken-link-checker
+          npm pkg set devDependencies.linkinator=8.1.0
+          npm pkg set "scripts.linkinator=linkinator http://localhost:8888/ --recurse --concurrency 4 --timeout 15000 --skip '^(?!https?://localhost:8888)'"
+          npm pkg set 'scripts.check-broken-links=npm-run-all --parallel --race "http-server -- build/checklinks" linkinator'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install locked Node dependencies
         run: npm ci
-      - name: Audit package-lock.json
+      - name: Audit resolved package-lock.json
         id: audit
         continue-on-error: true
         shell: bash
@@ -75,12 +110,15 @@ jobs:
           echo "exit_code=$result" >> "$GITHUB_OUTPUT"
           cat artifacts/npm-audit.json
           exit 0
-      - name: Upload Node audit evidence
+      - name: Upload Node dependency and audit evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: node-dependency-audit
-          path: artifacts/
+          path: |
+            package.json
+            package-lock.json
+            artifacts/
           if-no-files-found: warn
       - name: Enforce Node audit
         if: always()
