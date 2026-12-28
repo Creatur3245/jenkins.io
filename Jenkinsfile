@@ -64,13 +64,16 @@ node('docker&&linux') {
         * something is very wrong
         */
         timeout(60) {
-            sh '''#!/usr/bin/env bash
+            if (!infra.isTrusted() && env.BRANCH_NAME != null) {
+            sh 'make all check-broken-links'
+        } else {
+            sh 'make all'
+        }
+        sh '''#!/usr/bin/env bash
                 set -o errexit
                 set -o nounset
                 set -o pipefail
                 set -o xtrace
-
-                make all
 
                 illegal_filename="$( find . -name '*[<>]*' )"
                 if [[ -n "$illegal_filename" ]] ; then
