@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   ruby-audit:
@@ -19,8 +19,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
         with:
-          ruby-version: "3.4.8"
-          bundler: "2.6.2"
+          ruby-version: "3.4.12"
+          bundler: "2.5.22"
           bundler-cache: false
       - name: Prepare diagnostics
         shell: bash
@@ -91,10 +91,14 @@ jobs:
         shell: bash
         run: |
           npm pkg delete devDependencies.broken-link-checker
+          npm pkg delete devDependencies.npm-run-all2
+          npm pkg delete scripts.blc
+          npm pkg delete scripts.linkinator
           npm pkg set devDependencies.linkinator=8.1.0
-          npm pkg set "scripts.linkinator=linkinator http://localhost:8888/ --recurse --concurrency 4 --timeout 15000 --skip '^(?!https?://localhost:8888)'"
-          npm pkg set 'scripts.check-broken-links=npm-run-all --parallel --race "http-server -- build/checklinks" linkinator'
+          npm pkg set 'scripts.check-broken-links=linkinator ./build/checklinks --recurse --concurrency 4 --timeout 15000'
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Apply compatible dependency security updates
+        run: npm audit fix --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install locked Node dependencies
         run: npm ci
       - name: Audit resolved package-lock.json
@@ -104,10 +108,10 @@ jobs:
         run: |
           mkdir -p artifacts
           set +e
-          npm audit --audit-level=high --json > artifacts/npm-audit.json
+          npm audit --json > artifacts/npm-audit.json
           result=$?
           set -e
-          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          node -e "const r=require('./artifacts/npm-audit.json'); const v=r.metadata?.vulnerabilities||{}; const total=v.total||0; console.log({vulnerabilities:v}); require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'total='+total+'\\n');"
           cat artifacts/npm-audit.json
           exit 0
       - name: Upload Node dependency and audit evidence
@@ -120,11 +124,24 @@ jobs:
             package-lock.json
             artifacts/
           if-no-files-found: warn
-      - name: Enforce Node audit
+      - name: Enforce zero-vulnerability Node audit
         if: always()
         shell: bash
         run: |
-          if [[ "${{ steps.audit.outputs.exit_code }}" != "0" ]]; then
-            echo "Node dependency audit failed; see the uploaded JSON report."
+          if [[ "${{ steps.audit.outputs.total }}" != "0" ]]; then
+            echo "Node audit still reports vulnerabilities; inspect the JSON artifact."
             exit 1
+          fi
+      - name: Commit resolved Node dependency lockfile
+        if: github.event_name == 'pull_request' && steps.audit.outputs.total == '0'
+        shell: bash
+        env:
+          BRANCH_NAME: ${{ github.head_ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "fix(deps): remove vulnerable link-checker chain"
+            git push origin "HEAD:${BRANCH_NAME}"
           fi
