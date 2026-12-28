@@ -96,8 +96,8 @@ jobs:
           npm pkg delete scripts.linkinator
           npm pkg set devDependencies.linkinator=8.1.0
           npm pkg set 'scripts.check-broken-links=linkinator ./build/checklinks --recurse --concurrency 4 --timeout 15000'
-          # Pin the patched glob 13.0.7 and minimatch 11.0.23; linkinator is exercised by the site build/checks.
-          npm pkg set 'overrides.glob=13.0.7'
+          # Pin the patched glob 14.0.9 and minimatch 11.0.23; linkinator is exercised by the site build/checks.
+          npm pkg set 'overrides.glob=14.0.9'
           npm pkg set 'overrides.minimatch=11.0.23'
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Apply compatible dependency security updates
