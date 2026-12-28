@@ -1,0 +1,88 @@
+name: Dependency Security Audit
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ruby-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ruby/setup-ruby@7f797c65c5d6f2d7b4f3d2a1c8c0a8c1b7f7c2a5 # v1.335.0
+        with:
+          ruby-version: "3.4.8"
+          bundler-cache: true
+      - name: Install bundler-audit
+        run: gem install bundler-audit --no-document
+      - name: Audit Gemfile.lock
+        id: audit
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          bundle-audit check --update > artifacts/bundler-audit.log 2>&1
+          result=$?
+          cat artifacts/bundler-audit.log
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload Ruby audit evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ruby-dependency-audit
+          path: artifacts/
+          if-no-files-found: warn
+      - name: Enforce Ruby audit
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${{ steps.audit.outputs.exit_code }}" != "0" ]]; then
+            echo "Ruby dependency audit failed; see the uploaded log."
+            exit 1
+          fi
+
+  node-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install locked Node dependencies
+        run: npm ci
+      - name: Audit package-lock.json
+        id: audit
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          npm audit --audit-level=high --json > artifacts/npm-audit.json
+          result=$?
+          echo "exit_code=$result" >> "$GITHUB_OUTPUT"
+          cat artifacts/npm-audit.json
+          exit 0
+      - name: Upload Node audit evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: node-dependency-audit
+          path: artifacts/
+          if-no-files-found: warn
+      - name: Enforce Node audit
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${{ steps.audit.outputs.exit_code }}" != "0" ]]; then
+            echo "Node dependency audit failed; see the uploaded JSON report."
+            exit 1
+          fi
