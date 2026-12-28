@@ -111,7 +111,7 @@ jobs:
           npm audit --json > artifacts/npm-audit.json
           result=$?
           set -e
-          node -e "const r=require('./artifacts/npm-audit.json'); const v=r.metadata?.vulnerabilities||{}; const total=v.total||0; console.log({vulnerabilities:v}); require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'total='+total+'\\n');"
+          node -e "const r=require('./artifacts/npm-audit.json'); const v=r.metadata?.vulnerabilities||{}; const total=v.total||0; console.log({vulnerabilities:v}); require('fs').appendFileSync(process.env.GITHUB_OUTPUT, 'total='+total+'\n');"
           cat artifacts/npm-audit.json
           exit 0
       - name: Upload Node dependency and audit evidence
